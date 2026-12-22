@@ -18,20 +18,28 @@ await p.waitForSelector('#work:not([hidden])');assert.match(await p.textContent(
 assert.ok(dialogs.some(m=>/CSV do Clipp carregado: 7 produtos/.test(m)&&/1 código\(s\) de barras estão repetidos/.test(m)),dialogs.join('|'));
 assert.match(await p.textContent('#list'),/ROSQUINHA DE NATA DA LÉIA/);// ANSI decodificado certo
 await p.check('#fast');await p.fill('#code','78913547');await p.press('#code','Enter');// código de barras -> codigo 2
-await p.fill('#code','2');await p.press('#code','Enter');// mesmo item pelo ID_ESTOQUE
-await p.uncheck('#fast');await p.fill('#code','66');await p.press('#code','Enter');// ID_ESTOQUE 66 = PAO DE QUEIJO
+await p.fill('#code','2');await p.press('#code','Enter');// mesmo item pelo código (ID_IDENTIFICADOR)
+await p.uncheck('#fast');await p.fill('#code','66');await p.press('#code','Enter');// código 66 = PAO DE QUEIJO
 assert.equal(await p.textContent('#qtyTitle'),'PAO DE QUEIJO');await p.fill('#qty','1,5');await p.click('#qtyOk');
 await p.waitForFunction(()=>document.getElementById('stats').textContent.includes('Contados: 2'));
 const lis=await p.$$eval('#list li',els=>els.map(e=>e.textContent));
 assert.ok(lis.some(t=>t.includes('BOMBOM SONHO DE VALSA')&&t.includes('Cont: 2')),lis.join('|'));
 assert.ok(lis.some(t=>t.includes('PAO DE QUEIJO')&&t.includes('Cont: 1,5')),lis.join('|'));
+// ID_IDENTIFICADOR 6579 x ID_ESTOQUE 6580: bipar o código de barras conta no 6579 e exporta codigo "6579"
+await p.check('#fast');await p.fill('#code','7890000000017');await p.press('#code','Enter');
+await p.waitForFunction(()=>document.getElementById('stats').textContent.includes('Contados: 3'));
+const lisL=await p.$$eval('#list li',els=>els.map(e=>e.textContent));
+assert.ok(lisL.some(t=>t.includes('ROSQUINHA DE NATA DA LÉIA')&&t.includes('6579')&&t.includes('Cont: 1')),lisL.join('|'));
+assert.ok(!lisL.some(t=>t.includes('ROSQUINHA DE NATA DA LÉIA')&&t.includes('6580')),lisL.join('|'));
+await p.uncheck('#fast');
 // código de barras repetido: avisa e abre a quantidade sem somar sozinho
 await p.check('#fast');const nDlg=dialogs.length;await p.fill('#code','9990001112223');await p.press('#code','Enter');
 await p.waitForSelector('#qtyDlg[open]');assert.ok(dialogs.slice(nDlg).some(m=>/está em 2 produtos/.test(m)));
 assert.match(await p.textContent('#qtyTitle'),/ITEM BARRA DUP A/);await p.click('#qtyDlg button[value=cancel]');await p.uncheck('#fast');
 await p.click('#export');const [dl2]=await Promise.all([p.waitForEvent('download'),p.click('#expDl')]);
 const out2=JSON.parse(fs.readFileSync(await dl2.path(),'utf8'));
-assert.equal(out2.items.length,2);assert.deepEqual(out2.items.map(i=>i.codigo).sort(),['2','66']);
+assert.equal(out2.items.length,3);assert.deepEqual(out2.items.map(i=>i.codigo).sort(),['2','6579','66']);
+assert.equal(out2.items.find(i=>i.codigo==='6579').descricao,'ROSQUINHA DE NATA DA LÉIA');assert.ok(!out2.items.some(i=>i.codigo==='6580'));
 out2.items.forEach(i=>assert.deepEqual(Object.keys(i).sort(),['codigo','conferred','descricao','preco','quantidade']));
 // ZXing local decodifica EAN-13 e Code128
 for(const [bcid,text] of [['ean13','7891000100103'],['code128','ABC-123'],['ean8','96385074']]){

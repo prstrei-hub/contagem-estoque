@@ -89,7 +89,7 @@ const b2=csv.items[0];
 assert.deepEqual(b2,{codigo:'2',descricao:'BOMBOM SONHO DE VALSA',preco:1,estoque:-3,contado:null,manual:false,cod_barra:'78913547',referencia:'78913547'});
 const alho=csv.items[1];assert.equal(alho.codigo,'8');assert.equal(alho.preco,13.25);assert.equal(alho.estoque,0);assert.equal(alho.referencia,'66');assert.equal(alho.cod_barra,'2000080');
 assert.equal(csv.items[2].estoque,1.5);// vírgula decimal na quantidade
-assert.equal(csv.items[3].codigo,'6580');// ID_ESTOQUE, não ID_IDENTIFICADOR (6579)
+assert.equal(csv.items[3].codigo,'6579');// ID_IDENTIFICADOR (6579), não ID_ESTOQUE (6580) — regra do suporte Clipp
 assert.equal(csv.items[3].descricao,'ROSQUINHA DE NATA DA LÉIA');
 assert.equal(csv.items[4].descricao,'POTE "GRANDE" 500ML');// aspas escapadas ""
 assert.equal(csv.items[4].estoque,null);// quantidade em branco
@@ -103,13 +103,28 @@ assert.equal(comma.items[0].descricao,'ARROZ, TIPO 1');assert.equal(comma.items[
 // cabeçalho em minúsculas e colunas alternativas
 const alt=C.parseClipp('codigo;produto;preco;quantidade;ean\n9;FEIJAO;8,9;-2;555\n');
 assert.equal(alt.items[0].codigo,'9');assert.equal(alt.items[0].estoque,-2);assert.equal(alt.items[0].cod_barra,'555');
-assert.throws(()=>C.parseClipp('a;b;c\n1;2;3\n'),/ID_ESTOQUE/);
+assert.throws(()=>C.parseClipp('a;b;c\n1;2;3\n'),/ID_IDENTIFICADOR/);
+// ID_IDENTIFICADOR x ID_ESTOQUE diferentes: importar, bipar o código de barras e exportar usam codigo "6579"
+const leia=C.parseClipp(txtAnsi);
+const rl=leia.items.find(i=>i.descricao==='ROSQUINHA DE NATA DA LÉIA');
+assert.equal(rl.codigo,'6579');assert.equal(rl.cod_barra,'7890000000017');
+assert.equal(C.find(leia,'7890000000017').codigo,'6579');assert.equal(C.lookup(leia,'7890000000017').via,'cod_barra');
+assert.equal(C.addCount(leia,'7890000000017',4,'add').codigo,'6579');
+assert.equal(C.find(leia,'6579').contado,4);
+const outLeia=C.buildExport(leia);
+assert.equal(outLeia.items.length,1);assert.equal(outLeia.items[0].codigo,'6579');assert.equal(outLeia.items[0].quantidade,4);
+assert.ok(!outLeia.items.some(i=>i.codigo==='6580'));
+// fallback: ID_IDENTIFICADOR em branco na linha -> usa ID_ESTOQUE; sem coluna ID_IDENTIFICADOR -> usa ID_ESTOQUE
+const fb=C.parseClipp('ID_IDENTIFICADOR;ID_ESTOQUE;DESCRICAO;QTD_ATUAL\n;77;SEM IDENT;1\n78;79;COM IDENT;2\n');
+assert.deepEqual(fb.items.map(i=>i.codigo),['77','78']);
+const fb2=C.parseClipp('ID_ESTOQUE;DESCRICAO\n55;SO ESTOQUE\n');assert.equal(fb2.items[0].codigo,'55');
+const fb3=C.parseClipp('IDENTIFICADOR;ID_ESTOQUE;DESCRICAO\n31;32;IDENT\n');assert.equal(fb3.items[0].codigo,'31');
 // busca: código de barras -> item codigo "2"
 assert.equal(C.find(csv,'78913547').codigo,'2');assert.equal(C.lookup(csv,'78913547').via,'cod_barra');
 C.addCount(csv,'78913547',2,'add');assert.equal(C.find(csv,'2').contado,2);assert.equal(csv.items.length,7);
-// busca pelo ID_ESTOQUE
+// busca pelo código (ID_IDENTIFICADOR)
 C.addCount(csv,'8','1,5','add');assert.equal(C.find(csv,'8').contado,1.5);assert.equal(C.find(csv,'8').descricao,'ALHO KILO');
-// referência: "66" é o ID_ESTOQUE do PAO DE QUEIJO, então o código interno vence a referência do ALHO
+// referência: "66" é o código (ID_IDENTIFICADOR) do PAO DE QUEIJO, então o código interno vence a referência do ALHO
 assert.equal(C.find(csv,'66').descricao,'PAO DE QUEIJO');assert.equal(C.lookup(csv,'66').via,'codigo');
 // referência que não é código de ninguém
 const csv2=C.parseClipp(txtAnsi);csv2.items[1].referencia='ABC66';
@@ -121,7 +136,7 @@ const dup=C.lookup(csv,'9990001112223');assert.equal(dup.item.codigo,'11');asser
 C.addCount(csv,'000111',1,'add');assert.equal(C.find(csv,'000111').manual,true);
 // busca por texto também acha código de barras
 assert.equal(C.search(csv,'78913547').length,1);
-// exportação: só o formato do Clipp, com ID_ESTOQUE, sem cod_barra/referencia
+// exportação: só o formato do Clipp, com ID_IDENTIFICADOR, sem cod_barra/referencia
 const outCsv=C.buildExport(csv,{fileName:'conferencia_teste.json'});
 assert.deepEqual(Object.keys(outCsv).sort(),Object.keys(sample).sort());
 outCsv.items.forEach(i=>assert.deepEqual(Object.keys(i).sort(),Object.keys(sample.items[0]).sort()));

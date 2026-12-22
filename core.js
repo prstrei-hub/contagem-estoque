@@ -79,18 +79,21 @@
     var rows = parseCsvRows(text, detectDelim(text)).filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
     if (!rows.length) throw new Error('Arquivo CSV vazio.');
     var headers = rows[0].map(normHeader);
-    var iCod = pick(headers, ['ID_ESTOQUE', 'ID_IDENTIFICADOR', 'CODIGO', 'IDENTIFICADOR', 'COD']);
+    // Conferência de Estoque do Clipp usa SEMPRE o ID_IDENTIFICADOR (confirmado pelo suporte Clipp em 21/12/2026).
+    // ID_ESTOQUE/CODIGO só entram se a coluna do identificador não existir ou estiver em branco na linha.
+    var iCods = ['ID_IDENTIFICADOR', 'IDENTIFICADOR', 'ID_ESTOQUE', 'CODIGO', 'COD'].map(function (n) { return headers.indexOf(n); }).filter(function (i) { return i >= 0; });
     var iDesc = pick(headers, ['DESCRICAO', 'PRODUTO', 'DESCRICAO_PRODUTO', 'NOME_PRODUTO']);
     var iPreco = pick(headers, ['PRC_VENDA', 'PRECO_VENDA', 'PRECO', 'PRC_VENDA_']);
     var iQtd = pick(headers, ['QTD_ATUAL', 'QTD_ESTOQUE', 'QUANTIDADE', 'ESTOQUE', 'QTD']);
     var iBar = pick(headers, ['COD_BARRA', 'CODIGO_BARRAS', 'COD_BARRAS', 'EAN', 'GTIN']);
     var iRef = pick(headers, ['REFERENCIA', 'REF']);
-    if (iCod < 0) throw new Error('CSV não parece ser a exportação de produtos do Clipp (não achei a coluna ID_ESTOQUE).');
+    if (!iCods.length) throw new Error('CSV não parece ser a exportação de produtos do Clipp (não achei a coluna ID_IDENTIFICADOR).');
     if (iDesc < 0) throw new Error('CSV não parece ser a exportação de produtos do Clipp (não achei a coluna DESCRICAO).');
     var items = [], seen = {}, avisos = { barrasDup: 0, semCodigo: 0 };
     function cell(r, i) { return i < 0 || i >= r.length || r[i] == null ? '' : String(r[i]).trim(); }
     for (var k = 1; k < rows.length; k++) {
-      var r = rows[k], codigo = cell(r, iCod);
+      var r = rows[k], codigo = '';
+      for (var ci = 0; ci < iCods.length && !codigo; ci++) codigo = cell(r, iCods[ci]);
       if (!codigo) { avisos.semCodigo++; continue; }
       if (seen[codigo]) continue;
       seen[codigo] = 1;
@@ -117,7 +120,7 @@
     return parseClippCsv(t);
   }
   function eq(a, b) { return a != null && String(a).trim() === b; }
-  // Procura: 1) código (ID_ESTOQUE) 2) código de barras 3) referência. Devolve o item ou null.
+  // Procura: 1) código (ID_IDENTIFICADOR) 2) código de barras 3) referência. Devolve o item ou null.
   function find(state, code) {
     code = String(code == null ? '' : code).trim();
     if (!code) return null;

@@ -13,11 +13,11 @@ Endereço: https://prstrei-hub.github.io/contagem-estoque/
 4. Conte:
    - **📷 Ler código** usa a câmera. Com **Lançamento rápido** ligado, cada leitura soma +1. Desligado, você digita a quantidade (aceita vírgula, ex.: 1,5) e escolhe Somar ou Substituir.
    - Também dá para digitar o código no campo e tocar em OK. Toque num item da lista para corrigir.
-   - No CSV, o código do item é o **ID_ESTOQUE** do Clipp. A leitura procura primeiro pelo código (ID_ESTOQUE), depois pelo **código de barras** (COD_BARRA) e depois pela **referência** (REFERENCIA). Assim dá para bipar o código de barras mesmo que o item seja gravado com o código interno.
+   - No CSV, o código do item é o **ID_IDENTIFICADOR** do Clipp (o suporte do Clipp confirmou que a Conferência de Estoque sempre usa o identificador; usar o ID_ESTOQUE dá erro quando os dois são diferentes). A leitura procura primeiro pelo código (ID_IDENTIFICADOR), depois pelo **código de barras** (COD_BARRA) e depois pela **referência** (REFERENCIA). Assim dá para bipar o código de barras mesmo que o item seja gravado com o código interno.
    - Se o código de barras (ou a referência) estiver em mais de um produto, o app avisa e mostra quais são; no modo rápido ele não soma sozinho, abre a tela de quantidade para você conferir.
    - Itens que não estão na lista são aceitos e aparecem como "fora da lista" (descrição editável).
    - Sem arquivo, use **Lançamento manual**.
-5. **📤 Exportar** › Compartilhar (WhatsApp) ou "Só baixar o arquivo". Por padrão **só os itens contados** são exportados. O arquivo de volta é sempre o `.json` da Conferência de Estoque, com o `codigo` = ID_ESTOQUE (código de barras e referência não vão no arquivo).
+5. **📤 Exportar** › Compartilhar (WhatsApp) ou "Só baixar o arquivo". Por padrão **só os itens contados** são exportados. O arquivo de volta é sempre o `.json` da Conferência de Estoque, com o `codigo` = ID_IDENTIFICADOR (código de barras e referência não vão no arquivo).
 6. **No Clipp:** Conferência de Estoque › **Importar** › **Importação via arquivo** › selecione o arquivo. Confira a "Qtd Coletada" antes de clicar em **Atualizar cadastros**.
 
 **Novidades (v1.1):**
@@ -42,10 +42,10 @@ O progresso fica salvo no celular, mesmo se você fechar o navegador. Para come�
 
 ## Pontos de atenção do CSV
 - O CSV traz todos os produtos da grade (inclusive matéria-prima, uso e consumo etc.), não só os da lista de conferência.
-- Em alguns cadastros o ID_IDENTIFICADOR é diferente do ID_ESTOQUE; o app usa o ID_ESTOQUE.
+- Em alguns cadastros o ID_IDENTIFICADOR é diferente do ID_ESTOQUE (no CSV de um cliente, 303 produtos). O app usa o **ID_IDENTIFICADOR**, conforme orientação do suporte do Clipp. O ID_ESTOQUE só é usado se a coluna ID_IDENTIFICADOR não existir ou estiver em branco.
 - Às vezes a referência de um produto é igual ao código interno de outro (ex.: ALHO KILO, código 8, referência 66; PAO DE QUEIJO, código 66). Como o código interno é procurado primeiro, digitar 66 acha o PAO DE QUEIJO.
 - Códigos de barras repetidos em mais de um produto existem em bases reais; o app avisa nesses casos.
-- **Ainda não testado:** se o Clipp, ao importar o `.json` de volta pela Conferência de Estoque, casa o `codigo` com o ID_ESTOQUE quando a lista foi montada sem o plugin. Faça um teste com poucos itens antes de usar com cliente.
+- O suporte do Clipp confirmou que a Conferência de Estoque identifica o produto pelo ID_IDENTIFICADOR. Mesmo assim, na primeira vez faça um teste com poucos itens, conferindo a "Qtd Coletada" antes de Atualizar cadastros.
 
 ## Desenvolvimento
 - `node test/core.test.js`: testa leitura do arquivo (JSON e CSV), contagem e formato de exportação.
