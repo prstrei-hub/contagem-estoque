@@ -25,20 +25,21 @@ function render(){var f=$('filter').value,s=$('sort').value,items=Core.search(st
   if(d!=null&&d!==0)cls+='has-diff '+(d<0?'neg-diff':'');
   li.className=cls.trim();
   li.innerHTML='<div><b></b><div class="d"></div></div><div class="n"><div>Est: '+fmt(i.estoque)+(i.estoque<0?' ⚠️':'')+'</div><div>Cont: <b>'+fmt(i.contado)+'</b></div><div class="'+(d<0?'neg':d>0?'pos':'')+'">'+(d==null?'':'Dif: '+(d>0?'+':'')+fmt(d))+'</div></div>';
-  li.querySelector('b').textContent=i.descricao;li.querySelector('.d').textContent=i.codigo+(i.manual?' · fora da lista':'');
+  li.querySelector('b').textContent=i.descricao;li.querySelector('.d').textContent=i.codigo+(i.cod_barra&&i.cod_barra!==i.codigo?' · barras '+i.cod_barra:'')+(i.manual?' · fora da lista':'');
   li.onclick=function(){askQty(i.codigo)};ul.appendChild(li)});
  if(items.length>300){var li=document.createElement('li');li.textContent='Mostrando 300 de '+items.length+'. Use a busca.';ul.appendChild(li)}}
 $('file').onchange=function(e){var f=e.target.files[0];if(!f)return;
  if(state&&!confirm('Já existe uma contagem em andamento. Substituir e perder o progresso atual?')){e.target.value='';return}
- var r=new FileReader();r.onload=function(){try{pushUndo();state=Core.parseClipp(r.result);save();show();toast(state.items.length+' itens carregados')}catch(err){toast('Não consegui ler o arquivo: '+err.message,true)}};r.readAsText(f,'utf-8');e.target.value=''};
+ var r=new FileReader();r.onload=function(){try{var st=Core.parseClipp(Core.decodeBytes(r.result));pushUndo();state=st;save();show();toast(state.items.length+' itens carregados'+(state.origem==='csv'?' (CSV)':''));
+  if(state.origem==='csv')alert('CSV do Clipp carregado: '+state.items.length+' produtos.\n\nO código de cada item é o ID_ESTOQUE do Clipp. Você pode bipar o código de barras ou digitar o código/referência.'+(state.avisos&&state.avisos.barrasDup?'\n\n⚠ '+state.avisos.barrasDup+' código(s) de barras estão repetidos em mais de um produto. Ao bipar um deles, o app usa o primeiro e avisa; confira o nome do produto.':'')+'\n\nNa hora de importar o retorno no Clipp, confira se a Qtd Coletada caiu no produto certo antes de Atualizar cadastros.')}catch(err){toast('Não consegui ler o arquivo: '+err.message,true)}};r.onerror=function(){toast('Não consegui abrir o arquivo.',true)};r.readAsArrayBuffer(f);e.target.value=''};
 $('manual').onclick=function(){if(state&&!confirm('Já existe uma contagem. Começar manual e perder o progresso?'))return;pushUndo();state={list_name:'manual',items:[]};save();show()};
-function handleCode(code,fromScan){code=String(code).trim();if(!code)return;var it=Core.find(state,code);
- if($('fast').checked){pushUndo();var known=!!it;Core.addCount(state,code,1,'add');save();render();beep(known);var cur=Core.find(state,code);toast((known?cur.descricao:'Item fora da lista: '+code)+' → '+fmt(cur.contado));if(fromScan)$('lastScan').textContent='Último: '+code+' → '+fmt(cur.contado);return}
- beep(!!it);askQty(code);if(fromScan)$('lastScan').textContent='Último: '+code}
+function warnAmbiguo(lk,code){if(!lk.ambiguo.length)return;alert('⚠ O '+(lk.via==='referencia'?'código/referência ':'código de barras ')+code+' está em '+lk.ambiguo.length+' produtos:\n'+lk.ambiguo.map(function(i){return '• '+i.codigo+' - '+i.descricao}).join('\n')+'\n\nO app vai lançar no primeiro ('+lk.item.codigo+' - '+lk.item.descricao+'). Se não for esse, cancele e digite o código interno do produto.')}
+function handleCode(code,fromScan){code=String(code).trim();if(!code)return;var lk=Core.lookup(state,code),it=lk.item;
+ if($('fast').checked&&!lk.ambiguo.length){pushUndo();var known=!!it;Core.addCount(state,code,1,'add');save();render();beep(known);var cur=Core.find(state,code);toast((known?cur.descricao:'Item fora da lista: '+code)+' → '+fmt(cur.contado));if(fromScan)$('lastScan').textContent='Último: '+code+' → '+fmt(cur.contado);return}
+ beep(!!it);warnAmbiguo(lk,code);askQty(code);if(fromScan)$('lastScan').textContent='Último: '+code}
 function askQty(code){var it=Core.find(state,code);$('qtyTitle').textContent=it?it.descricao:'Item fora da lista';
- $('qtyInfo').textContent='Código '+code+(it?' · Estoque: '+fmt(it.estoque)+' · Contado: '+fmt(it.contado):'');
- var showDesc=!it||it.manual;$('qtyDesc').hidden=!showDesc;$('qtyDesc').value=it&&it.manual?it.descricao:'';$('qty').value='';
- var d=$('qtyDlg');d._code=code;d.returnValue='';d.showModal();setTimeout(function(){$('qty').focus()},50)}
+ $('qtyInfo').textContent=(it&&it.codigo!==code?'Lido '+code+' → ':'')+'Código '+(it?it.codigo:code)+(it&&it.cod_barra&&it.cod_barra!==code?' · Barras '+it.cod_barra:'')+(it?' · Estoque: '+fmt(it.estoque)+' · Contado: '+fmt(it.contado):'');
+ var showDesc=!it||it.manual;$('qtyDesc').hidden=!showDesc;$('qtyDesc').value=it&&it.manual?it.descricao:'';$('qty').value='';var d=$('qtyDlg');d._code=code;d.returnValue='';d.showModal();setTimeout(function(){$('qty').focus()},50)}
 $('qtyDlg').addEventListener('close',function(){var d=$('qtyDlg');if(d.returnValue!=='ok')return;
  var mode=document.querySelector('input[name=qm]:checked').value;
  var desc=$('qtyDesc').value.trim();
