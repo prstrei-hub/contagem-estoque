@@ -6,8 +6,9 @@ function save(){localStorage.setItem(KEY,JSON.stringify(state));updateUndoBtn()}
 function pushUndo(){if(state)undoStack.push(JSON.stringify(state));if(undoStack.length>15)undoStack.shift();updateUndoBtn()}
 function updateUndoBtn(){$('undo').disabled=!undoStack.length}
 function fmt(n){return n==null?'—':String(n).replace('.',',')}
-function toast(t,err){var e=$('toast');e.textContent=t;e.style.background=err?'#b71c1c':'#222';e.style.display='block';clearTimeout(e._t);e._t=setTimeout(function(){e.style.display='none'},2200)}
+function toast(t,err){var e=$('toast');e.textContent=t;e.style.background=err==='dup'?'':err?'#b71c1c':'#222';e.classList.toggle('dup',err==='dup');e.style.display='block';clearTimeout(e._t);e._t=setTimeout(function(){e.style.display='none'},2200)}
 var actx;function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?1400:300;o.connect(g);g.connect(actx.destination);g.gain.value=.2;o.start();o.stop(actx.currentTime+(ok?0.12:0.35))}catch(e){}if(navigator.vibrate)navigator.vibrate(ok?80:[100,60,100])}
+function beepDup(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();[0,0.17].forEach(function(t){var o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=880;o.connect(g);g.connect(actx.destination);g.gain.value=.15;o.start(actx.currentTime+t);o.stop(actx.currentTime+t+0.09)})}catch(e){}if(navigator.vibrate)navigator.vibrate([80,60,80])}
 function show(){var has=!!state;$('start').hidden=has;$('work').hidden=!has;$('bar').hidden=!has;$('listName').textContent=has?state.list_name:'Nenhuma lista';if(has)render();updateUndoBtn()}
 function render(){var f=$('filter').value,s=$('sort').value,items=Core.search(state,$('q').value);
  items=items.filter(function(i){var d=Core.diff(i);return f==='all'||(f==='counted'&&i.contado!=null)||(f==='pending'&&i.contado==null)||(f==='diff'&&d!=null&&d!==0)});
@@ -35,9 +36,15 @@ $('file').onchange=function(e){var f=e.target.files[0];if(!f)return;
 $('manual').onclick=function(){if(state&&!confirm('Já existe uma contagem. Começar manual e perder o progresso?'))return;pushUndo();state={list_name:'manual',items:[]};save();show()};
 function warnAmbiguo(lk,code){if(!lk.ambiguo.length)return;alert('⚠ O '+(lk.via==='referencia'?'código/referência ':'código de barras ')+code+' está em '+lk.ambiguo.length+' produtos:\n'+lk.ambiguo.map(function(i){return '• '+i.codigo+' - '+i.descricao}).join('\n')+'\n\nO app vai lançar no primeiro ('+lk.item.codigo+' - '+lk.item.descricao+'). Se não for esse, cancele e digite o código interno do produto.')}
 function handleCode(code,fromScan){code=String(code).trim();if(!code)return;var lk=Core.lookup(state,code),it=lk.item;
- if($('fast').checked&&!lk.ambiguo.length){pushUndo();var known=!!it;Core.addCount(state,code,1,'add');save();render();beep(known);var cur=Core.find(state,code);toast((known?cur.descricao:'Item fora da lista: '+code)+' → '+fmt(cur.contado));if(fromScan)$('lastScan').textContent='Último: '+code+' → '+fmt(cur.contado);return}
- beep(!!it);warnAmbiguo(lk,code);askQty(code);if(fromScan)$('lastScan').textContent='Último: '+code}
+ var wasCounted=!!(it&&it.contado!=null);
+ if($('fast').checked&&!lk.ambiguo.length){var prev=wasCounted?it.contado:null;pushUndo();var known=!!it;Core.addCount(state,code,1,'add');save();render();var cur=Core.find(state,code);
+  if(wasCounted){beepDup();toast('⚠ Já contado! '+cur.descricao+': '+fmt(prev)+' → '+fmt(cur.contado),'dup');if(fromScan){$('lastScan').textContent='⚠ Já contado: '+cur.descricao+': '+fmt(prev)+' → '+fmt(cur.contado);$('lastScan').classList.add('dup')}else $('lastScan').classList.remove('dup')}
+  else{beep(known);toast((known?cur.descricao:'Item fora da lista: '+code)+' → '+fmt(cur.contado));if(fromScan){$('lastScan').textContent='Último: '+code+' → '+fmt(cur.contado);$('lastScan').classList.remove('dup')}}
+  return}
+ if(wasCounted&&fromScan)beepDup();else beep(!!it);
+ warnAmbiguo(lk,code);askQty(code);if(fromScan)$('lastScan').textContent='Último: '+code}
 function askQty(code){var it=Core.find(state,code);$('qtyTitle').textContent=it?it.descricao:'Item fora da lista';
+ var dup=!!(it&&it.contado!=null);$('qtyDup').hidden=!dup;$('qtyDup').textContent=dup?'⚠ Este produto já foi contado (atual: '+fmt(it.contado)+'). Escolha Somar para acrescentar ou Substituir para corrigir.':'';
  $('qtyInfo').textContent=(it&&it.codigo!==code?'Lido '+code+' → ':'')+'Código '+(it?it.codigo:code)+(it&&it.cod_barra&&it.cod_barra!==code?' · Barras '+it.cod_barra:'')+(it?' · Estoque: '+fmt(it.estoque)+' · Contado: '+fmt(it.contado):'');
  var showDesc=!it||it.manual;$('qtyDesc').hidden=!showDesc;$('qtyDesc').value=it&&it.manual?it.descricao:'';$('qty').value='';var d=$('qtyDlg');d._code=code;d.returnValue='';d.showModal();setTimeout(function(){$('qty').focus()},50)}
 $('qtyDlg').addEventListener('close',function(){var d=$('qtyDlg');if(d.returnValue!=='ok')return;
@@ -54,7 +61,7 @@ window.zxDecode=function(reader,canvas){try{var src=new ZXing.HTMLCanvasElementL
 var stream,timer,zx,last='',lastT=0,torchOn=false,videoTrack;
 function onRead(c){var now=Date.now();if(c===last&&now-lastT<2000)return;last=c;lastT=now;
  if(!$('fast').checked)stopScan();handleCode(c,true)}
-async function startScan(){$('scanDlg').showModal();$('scanMsg').textContent='Abrindo câmera…';$('lastScan').textContent='';$('torch').hidden=true;torchOn=false;
+async function startScan(){$('scanDlg').showModal();$('scanMsg').textContent='Abrindo câmera…';$('lastScan').textContent='';$('lastScan').classList.remove('dup');$('torch').hidden=true;torchOn=false;
  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});}catch(e){$('scanMsg').textContent='Sem acesso à câmera: '+e.message;return}
  var v=$('video');v.srcObject=stream;await v.play();
  videoTrack=stream.getVideoTracks()[0];
