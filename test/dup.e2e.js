@@ -106,7 +106,7 @@ await p.click('#qtyOk');await p.waitForFunction(()=>document.getElementById('toa
 t=await toast();assert.equal(t.dup,false);assert.equal(t.bg,'rgb(183, 28, 28)');assert.equal(await item('5545'),2.5);
 await closed();
 
-// --- service worker contagem-v7
+// --- service worker contagem-v8
 await p.evaluate(()=>navigator.serviceWorker.ready);
-const keys=await p.evaluate(()=>caches.keys());assert.ok(keys.includes('contagem-v7'),keys.join(','));assert.ok(!keys.includes('contagem-v6'));
+const keys=await p.evaluate(()=>caches.keys());assert.ok(keys.includes('contagem-v8'),keys.join(','));assert.ok(!keys.includes('contagem-v7'));
 assert.deepEqual(errs,[]);console.log('OK: dup.e2e passou');await b.close()})().catch(e=>{console.error(e);process.exit(1)});

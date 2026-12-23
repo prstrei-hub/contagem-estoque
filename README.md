@@ -30,6 +30,13 @@ Endereço: https://prstrei-hub.github.io/contagem-estoque/
 - Destaque visual mais forte para itens com diferença.
 - Melhor acessibilidade (aria-live, labels).
 
+**Novidades (v1.2):**
+- **📄 Relatório da contagem (CSV / PDF)** no menu **⋯**, para guardar um comprovante de cada contagem (o Clipp registra o acerto só como "Alteração", sem motivo).
+  - **CSV** (`relatorio_contagem_AAAA-MM-DD_HH-MM.csv`): UTF-8 com BOM, separado por `;`, abre direto no Excel. Colunas: Data_Hora, Codigo, Cod_Barras, Descricao, Estoque_Anterior, Contado, Diferenca, Status. Textos que começam com = + - @ são protegidos contra fórmula; diferenças negativas continuam números.
+  - **PDF / imprimir**: abre a impressão do navegador; escolha "Salvar como PDF" (ou compartilhar/imprimir). Traz cabeçalho "Relatório de Contagem de Estoque — Info Soluções", data/hora, resumo (total, contados, não contados, com diferença, itens a menos/a mais), tabela e campos para Responsável pela contagem, Conferido em, Assinatura e Observação.
+  - Por padrão lista só os **itens contados** (igual ao .json da Conferência). Marque "Incluir também os itens não contados" para listar todos (os não contados aparecem como "Não contado"). O resumo sempre considera a contagem inteira.
+  - Gere o relatório **antes** de começar uma nova contagem, porque "Nova contagem" apaga a atual.
+
 O progresso fica salvo no celular, mesmo se você fechar o navegador. Para começar outra contagem, use o menu ⋯ › Nova contagem.
 
 ## Pontos fracos
@@ -49,5 +56,5 @@ O progresso fica salvo no celular, mesmo se você fechar o navegador. Para come�
 
 ## Desenvolvimento
 - `node test/core.test.js`: testa leitura do arquivo (JSON e CSV), contagem e formato de exportação.
-- `test/e2e.js`: teste no navegador com Playwright e bwip-js, rodando um servidor local na porta 8765.
+- `test/e2e.js`, `test/dup.e2e.js` e `test/report.e2e.js`: testes no navegador com Playwright (e bwip-js), rodando um servidor local na porta 8765.
 - `vendor/zxing.min.js`: @zxing/library 0.21.3 (Apache-2.0), incluído localmente.

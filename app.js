@@ -90,11 +90,27 @@ $('expDlg').addEventListener('close',async function(){var rv=$('expDlg').returnV
  var txt=JSON.stringify(data,null,2),blob=new Blob([txt],{type:'application/json'});
  if(rv==='ok'){try{var file=new File([blob],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}}
  var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Arquivo baixado: '+name)});
+// Relatório da contagem (CSV / PDF) — comprovante para arquivar
+function openReport(){if(!state){toast('Nenhuma contagem em andamento',true);return}var s=Core.reportSummary(state);$('repAll').checked=false;
+ $('repInfo').textContent='Contados: '+s.contados+' · Não contados: '+s.naoContados+' · Com diferença: '+s.comDiferenca+'. Por padrão o relatório lista só os itens contados (como o .json da Conferência).';
+ $('repDlg').returnValue='';$('repDlg').showModal()}
+function downloadBlob(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+$('repDlg').addEventListener('close',async function(){var rv=$('repDlg').returnValue;if(rv!=='csv'&&rv!=='csvdl'&&rv!=='pdf')return;
+ var all=$('repAll').checked,now=new Date();
+ if(!all&&!state.items.some(function(i){return i.contado!=null})){toast('Nenhum item contado ainda. Marque "Incluir também os itens não contados" para gerar o relatório.',true);return}
+ if(rv==='pdf'){var oldTitle=document.title;$('report').innerHTML=Core.buildReportHtml(state,{includeUncounted:all,date:now});
+  document.title=Core.reportFileName(now,'pdf').replace(/\.pdf$/,'');
+  var restore=function(){document.title=oldTitle};window.addEventListener('afterprint',restore,{once:true});
+  setTimeout(function(){try{window.print()}catch(e){restore();toast('Não consegui abrir a impressão: '+e.message,true)}},150);return}
+ var name=Core.reportFileName(now,'csv'),blob=new Blob([Core.buildReportCsv(state,{includeUncounted:all,date:now})],{type:'text/csv;charset=utf-8'});
+ if(rv==='csv'){try{var file=new File([blob],name,{type:'text/csv'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}}
+ downloadBlob(blob,name);toast('Relatório baixado: '+name)});
 // Menu + backup/restore
 $('menu').onclick=function(){$('menuDlg').returnValue='';$('menuDlg').showModal()};
 $('menuDlg').addEventListener('close',function(){
  var rv=$('menuDlg').returnValue;
- if(rv==='new'&&confirm('Apagar a contagem atual deste celular?')){pushUndo();state=null;localStorage.removeItem(KEY);show()}
+ if(rv==='report')openReport();
+ else if(rv==='new'&&confirm('Apagar a contagem atual deste celular?')){pushUndo();state=null;localStorage.removeItem(KEY);show()}
  else if(rv==='backup'){if(!state){toast('Nada para fazer backup',true);return}var blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup_contagem_'+Date.now()+'.json';document.body.appendChild(a);a.click();a.remove();toast('Backup baixado')}
  else if(rv==='restore')$('restoreFile').click()
 });

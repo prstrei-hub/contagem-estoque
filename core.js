@@ -182,7 +182,95 @@
     });
     return { id: opts.id || uuid(), list_name: opts.listName || (state && state.list_name) || name, items: items };
   }
+  // ---- Relatório da contagem (CSV / PDF para arquivar e enviar à contabilidade) ----
+  function fmtBR(n) { return n == null ? '' : String(round3(n)).replace('.', ','); }
+  function fmtDataHora(d) { d = d || new Date(); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function reportFileName(d, ext) {
+    d = d || new Date();
+    return 'relatorio_contagem_' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '.' + (ext || 'csv');
+  }
+  // Protege texto contra fórmula no Excel (= + - @ tab CR no início). Números vão por fmtBR e não passam aqui.
+  function csvSafe(v) {
+    var s = v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[;"\r\n]/.test(s) || /^\s|\s$/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+  function statusOf(it) { return it.contado == null ? 'Não contado' : (it.manual ? 'Contado (fora da lista)' : 'Contado'); }
+  // Linhas do relatório: por padrão só os itens contados (mesma regra do .json da Conferência); includeUncounted = todos.
+  function reportRows(state, opts) {
+    opts = opts || {};
+    var rows = state.items.filter(function (it) { return opts.includeUncounted || it.contado != null; }).map(function (it, k) {
+      return { it: it, k: k, d: diff(it) };
+    });
+    rows.sort(function (a, b) {
+      var c = String(a.it.codigo).localeCompare(String(b.it.codigo), 'pt-BR', { numeric: true });
+      return c || a.k - b.k;
+    });
+    return rows.map(function (r) {
+      var it = r.it;
+      return { codigo: String(it.codigo), cod_barra: it.cod_barra && it.cod_barra !== it.codigo ? String(it.cod_barra) : '',
+        descricao: String(it.descricao || ''), anterior: it.estoque == null ? null : it.estoque,
+        contado: it.contado == null ? null : it.contado, diferenca: r.d, status: statusOf(it), contadoFlag: it.contado != null };
+    });
+  }
+  // Resumo sempre sobre a contagem inteira (independe de listar ou não os não contados)
+  function reportSummary(state) {
+    var s = { total: state.items.length, contados: 0, naoContados: 0, comDiferenca: 0, aMenos: 0, aMais: 0, semEstoque: 0, somaDiferencas: 0 };
+    state.items.forEach(function (it) {
+      if (it.contado == null) { s.naoContados++; return; }
+      s.contados++;
+      var d = diff(it);
+      if (d == null) { s.semEstoque++; return; }
+      if (d !== 0) s.comDiferenca++;
+      if (d < 0) s.aMenos++;
+      if (d > 0) s.aMais++;
+      s.somaDiferencas = round3(s.somaDiferencas + d);
+    });
+    return s;
+  }
+  function buildReportCsv(state, opts) {
+    opts = opts || {};
+    var dh = fmtDataHora(opts.date), lines = ['Data_Hora;Codigo;Cod_Barras;Descricao;Estoque_Anterior;Contado;Diferenca;Status'];
+    reportRows(state, opts).forEach(function (r) {
+      lines.push([csvSafe(dh), csvSafe(r.codigo), csvSafe(r.cod_barra), csvSafe(r.descricao), fmtBR(r.anterior), fmtBR(r.contado), fmtBR(r.diferenca), csvSafe(r.status)].join(';'));
+    });
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function buildReportHtml(state, opts) {
+    opts = opts || {};
+    var s = reportSummary(state), rows = reportRows(state, opts), dh = fmtDataHora(opts.date);
+    var h = '<div class="rp-head"><h1>Relatório de Contagem de Estoque — Info Soluções</h1>'
+      + '<div class="rp-meta"><span><b>Data/hora da contagem:</b> ' + esc(dh) + '</span>'
+      + (state.list_name && state.list_name !== 'conferencia' ? '<span><b>Lista:</b> ' + esc(state.list_name) + '</span>' : '')
+      + '<span><b>Itens listados:</b> ' + (opts.includeUncounted ? 'todos os itens da lista (contados e não contados)' : 'somente os itens contados') + '</span></div></div>';
+    h += '<table class="rp-sum"><tbody><tr>'
+      + '<td><b>' + s.total + '</b><span>Total de itens</span></td><td><b>' + s.contados + '</b><span>Contados</span></td><td><b>' + s.naoContados + '</b><span>Não contados</span></td>'
+      + '<td><b>' + s.comDiferenca + '</b><span>Com diferença</span></td><td><b>' + s.aMenos + '</b><span>Itens a menos</span></td><td><b>' + s.aMais + '</b><span>Itens a mais</span></td>'
+      + '</tr></tbody></table>';
+    if (!opts.includeUncounted && s.naoContados) h += '<p class="rp-note">' + s.naoContados + ' item(ns) não contado(s) não aparecem na tabela e não têm o estoque alterado no Clipp.</p>';
+    if (s.semEstoque) h += '<p class="rp-note">' + s.semEstoque + ' item(ns) contado(s) sem estoque anterior informado (ex.: fora da lista): diferença em branco.</p>';
+    h += '<table class="rp-tbl"><thead><tr><th>Código</th><th>Cód. Barras</th><th>Descrição</th><th class="num">Anterior</th><th class="num">Contado</th><th class="num">Diferença</th><th>Status</th></tr></thead><tbody>';
+    if (!rows.length) h += '<tr><td colspan="7">Nenhum item contado.</td></tr>';
+    rows.forEach(function (r) {
+      var d = r.diferenca;
+      h += '<tr' + (r.contadoFlag ? '' : ' class="nc"') + '><td class="cod">' + esc(r.codigo) + '</td><td class="cod">' + esc(r.cod_barra) + '</td><td>' + esc(r.descricao) + '</td>'
+        + '<td class="num">' + (r.anterior == null ? '—' : esc(fmtBR(r.anterior))) + '</td>'
+        + '<td class="num">' + (r.contado == null ? '—' : esc(fmtBR(r.contado))) + '</td>'
+        + '<td class="num' + (d < 0 ? ' neg' : d > 0 ? ' pos' : '') + '">' + (d == null ? '—' : (d > 0 ? '+' : '') + esc(fmtBR(d))) + '</td>'
+        + '<td class="st">' + esc(r.status) + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    h += '<p class="rp-note">Diferença = Contado − Anterior. Negativa: quantidade a menos (consumo/baixa). Positiva: quantidade a mais (sobra/entrada).</p>';
+    h += '<div class="rp-foot"><div class="rp-line"><span>Responsável pela contagem:</span><i></i></div>'
+      + '<div class="rp-line"><span>Conferido em:</span><i class="short"></i><span>Assinatura:</span><i></i></div>'
+      + '<div class="rp-line"><span>Observação:</span><i></i></div><div class="rp-line"><i class="full"></i></div></div>';
+    return h;
+  }
   var api = { parseNum: parseNum, decodeBytes: decodeBytes, parseClipp: parseClipp, parseClippCsv: parseClippCsv, parseCsvRows: parseCsvRows,
-    addCount: addCount, find: find, lookup: lookup, diff: diff, search: search, buildExport: buildExport, fileName: fileName };
+    addCount: addCount, find: find, lookup: lookup, diff: diff, search: search, buildExport: buildExport, fileName: fileName,
+    reportFileName: reportFileName, fmtDataHora: fmtDataHora, csvSafe: csvSafe, reportRows: reportRows, reportSummary: reportSummary,
+    buildReportCsv: buildReportCsv, buildReportHtml: buildReportHtml };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);

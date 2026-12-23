@@ -54,16 +54,26 @@
  <div class="row"><button class="btn big" value="cancel">Cancelar</button><button class="btn big primary" id="expOk" value="ok">Compartilhar</button></div>
  <button class="btn" id="expDl" value="dl">Só baixar o arquivo</button>
 </form></dialog>
+<dialog id="repDlg"><form method="dialog">
+ <h3>📄 Relatório da contagem (CSV / PDF)</h3><p id="repInfo" class="small"></p>
+ <label class="sw"><input type="checkbox" id="repAll"> Incluir também os itens não contados</label>
+ <div class="row"><button class="btn big" value="csv">📄 Relatório CSV</button><button class="btn big" id="repCsvDl" value="csvdl">CSV: só baixar</button></div>
+ <button class="btn big primary" id="repPdf" value="pdf">🖨 Relatório PDF / imprimir</button>
+ <button class="btn" value="cancel">Fechar</button>
+ <p class="small">Comprovante para arquivar e enviar à contabilidade (não é o arquivo de importação do Clipp). No PDF, escolha "Salvar como PDF" na tela de impressão.</p>
+</form></dialog>
+<div id="report" aria-hidden="true"></div>
 <dialog id="zeroDlg"><form method="dialog">
  <h3 class="warn">⚠ Atenção</h3><p class="warn" id="zeroMsg" style="font-weight:bold"></p>
  <div class="row"><button class="btn big primary" value="cancel" autofocus>Cancelar</button><button class="btn big" value="ok" style="background:#b71c1c;color:#fff">Continuar</button></div>
 </form></dialog>
 <dialog id="menuDlg"><form method="dialog">
  <button class="btn big" value="new">Nova contagem (apaga a atual)</button>
+ <button class="btn big" id="menuRep" value="report">📄 Relatório da contagem (CSV / PDF)</button>
  <button class="btn big" value="backup">💾 Backup do progresso</button>
  <button class="btn big" value="restore">📂 Restaurar progresso</button>
  <button class="btn big" value="cancel">Cancelar</button>
- <p class="small">Versão 1.1 · dados ficam só neste celular.</p>
+ <p class="small">Versão 1.2 · dados ficam só neste celular.</p>
 </form></dialog>
 <input type="file" id="restoreFile" accept=".json,application/json" hidden>
 <div id="toast" aria-live="polite"></div>

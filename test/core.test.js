@@ -144,3 +144,75 @@ const e2=outCsv.items.find(i=>i.codigo==='2');assert.ok(e2);assert.equal(e2.quan
 assert.ok(!outCsv.items.some(i=>i.codigo==='78913547'));
 assert.ok(!/cod_barra|referencia|origem|avisos/.test(JSON.stringify(outCsv)));
 console.log('OK: todos os testes de core passaram');
+
+// ---- Relatório da contagem (CSV / PDF) ----
+{
+  const d = new Date(2026, 11, 23, 13, 5);
+  assert.equal(C.reportFileName(d, 'csv'), 'relatorio_contagem_2026-12-23_13-05.csv');
+  assert.equal(C.reportFileName(d, 'pdf'), 'relatorio_contagem_2026-12-23_13-05.pdf');
+  assert.equal(C.fmtDataHora(d), '23/12/2026 13:05');
+  // proteção contra fórmula no Excel (só texto)
+  ['=SOMA(A1)', '+55 31', '-abc', '@x', '\tx', '\rx'].forEach(v => assert.equal(C.csvSafe(v), v === '\rx' ? '"\'\rx"' : "'" + v, v));
+  assert.equal(C.csvSafe('ÓLEO DE SOJA'), 'ÓLEO DE SOJA');
+  assert.equal(C.csvSafe('MOLHO; PICANTE'), '"MOLHO; PICANTE"');
+  assert.equal(C.csvSafe('POTE "GRANDE"'), '"POTE ""GRANDE"""');
+  assert.equal(C.csvSafe('=1;2'), '"\'=1;2"');
+  assert.equal(C.csvSafe(null), '');
+
+  // cenário parecido com o teste do Paulo: produto com 50 no estoque, contado 5
+  const st = { list_name: 'conferencia', items: [
+    { codigo: '10', descricao: 'OLEO DE SOJA 900ML', cod_barra: '7891000100103', estoque: 50, contado: 5 },
+    { codigo: '2', descricao: '=TEMPERO <BAIANO>', estoque: -3, contado: 1.5 },
+    { codigo: '3', descricao: 'MOLHO; DE ALHO', estoque: 4, contado: 4 },
+    { codigo: '4', descricao: 'SAL REFINADO', estoque: 10, contado: null },
+    { codigo: '5', descricao: 'AÇÚCAR', estoque: 8, contado: null },
+    { codigo: '77', descricao: 'Item novo', estoque: null, contado: 2, manual: true },
+    { codigo: '6', descricao: 'FARINHA', estoque: 2, contado: 6 }
+  ]};
+  const sum = C.reportSummary(st);
+  assert.deepEqual(sum, { total: 7, contados: 5, naoContados: 2, comDiferenca: 3, aMenos: 1, aMais: 2, semEstoque: 1, somaDiferencas: -36.5 });
+  // linhas: só contados por padrão, ordenadas por código (numérico), diferença = contado - anterior
+  const rows = C.reportRows(st);
+  assert.deepEqual(rows.map(r => r.codigo), ['2', '3', '6', '10', '77']);
+  assert.deepEqual(rows.find(r => r.codigo === '10'), { codigo: '10', cod_barra: '7891000100103', descricao: 'OLEO DE SOJA 900ML', anterior: 50, contado: 5, diferenca: -45, status: 'Contado', contadoFlag: true });
+  assert.equal(rows.find(r => r.codigo === '77').status, 'Contado (fora da lista)');
+  assert.equal(rows.find(r => r.codigo === '77').diferenca, null);
+  const rowsAll = C.reportRows(st, { includeUncounted: true });
+  assert.equal(rowsAll.length, 7);
+  assert.deepEqual(rowsAll.filter(r => !r.contadoFlag).map(r => [r.codigo, r.contado, r.diferenca, r.status]), [['4', null, null, 'Não contado'], ['5', null, null, 'Não contado']]);
+
+  const csv = C.buildReportCsv(st, { date: d });
+  assert.ok(csv.startsWith('\uFEFF'), 'BOM UTF-8');
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(lines[0], 'Data_Hora;Codigo;Cod_Barras;Descricao;Estoque_Anterior;Contado;Diferenca;Status');
+  assert.equal(lines[1], '23/12/2026 13:05;2;;\'=TEMPERO <BAIANO>;-3;1,5;4,5;Contado'); // fórmula neutralizada; negativos numéricos intactos
+  assert.equal(lines[2], '23/12/2026 13:05;3;;"MOLHO; DE ALHO";4;4;0;Contado');
+  assert.equal(lines[3], '23/12/2026 13:05;6;;FARINHA;2;6;4;Contado');
+  assert.equal(lines[4], '23/12/2026 13:05;10;7891000100103;OLEO DE SOJA 900ML;50;5;-45;Contado');
+  assert.equal(lines[5], '23/12/2026 13:05;77;;Item novo;;2;;Contado (fora da lista)');
+  assert.equal(lines.length, 7); assert.equal(lines[6], '');
+  assert.ok(csv.includes('\r\n') && !/[^\r]\n/.test(csv));
+  const csvAll = C.buildReportCsv(st, { date: d, includeUncounted: true }).slice(1).split('\r\n').filter(Boolean);
+  assert.equal(csvAll.length, 8);
+  assert.ok(csvAll.includes('23/12/2026 13:05;4;;SAL REFINADO;10;;;Não contado'));
+  // o CSV do relatório é relido corretamente pelo leitor CSV do próprio app
+  const parsed = C.parseCsvRows(csv.slice(1), ';');
+  assert.equal(parsed[1][3], "'=TEMPERO <BAIANO>"); assert.equal(parsed[2][3], 'MOLHO; DE ALHO');
+
+  // HTML do relatório (PDF/impressão)
+  const html = C.buildReportHtml(st, { date: d });
+  assert.ok(html.includes('Relatório de Contagem de Estoque — Info Soluções'));
+  assert.ok(html.includes('23/12/2026 13:05'));
+  assert.ok(html.includes('somente os itens contados'));
+  assert.ok(html.includes('2 item(ns) não contado(s) não aparecem na tabela'));
+  assert.ok(html.includes('=TEMPERO &lt;BAIANO&gt;') && !html.includes('<BAIANO>'));
+  assert.ok(html.includes('class="num neg">-45<'));
+  assert.ok(html.includes('Responsável pela contagem:') && html.includes('Conferido em:') && html.includes('Observação:'));
+  assert.ok(!html.includes('SAL REFINADO'));
+  assert.ok(/<b>7<\/b><span>Total de itens/.test(html) && /<b>5<\/b><span>Contados/.test(html) && /<b>2<\/b><span>Não contados/.test(html));
+  const htmlAll = C.buildReportHtml(st, { date: d, includeUncounted: true });
+  assert.ok(htmlAll.includes('todos os itens da lista (contados e não contados)') && htmlAll.includes('SAL REFINADO') && htmlAll.includes('Não contado'));
+  const htmlMan = C.buildReportHtml({ list_name: 'manual', items: st.items }, { date: d });
+  assert.ok(htmlMan.includes('<b>Lista:</b> manual'));
+  console.log('OK: relatório da contagem (CSV/PDF) passou');
+}
